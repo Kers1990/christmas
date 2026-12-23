@@ -210,6 +210,22 @@
             @keyframes g-zoom{to{transform:scale(1.5);opacity:0}}
             @keyframes g-pop{from{opacity:0;transform:translateY(24px) scale(.92)}to{opacity:1;transform:none}}
             @media (prefers-reduced-motion:reduce){.g-box,.g-tag,.g-hint{animation:none}}
+            /* ---- "can't crack the password?" quiz ---- */
+            .qz-link{display:block;margin:16px auto 0;background:none;border:0;color:#6a3093;font:inherit;font-size:14px;cursor:pointer;text-decoration:underline;text-underline-offset:3px}
+            #qz{text-align:center}
+            #qz .qz-step{font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:#8a6aa5;margin:0 0 6px}
+            #qz .qz-dots{display:flex;justify-content:center;gap:8px;margin:0 0 14px}
+            #qz .qz-dots i{width:10px;height:10px;border-radius:50%;background:#e3d9ec;transition:background .3s,transform .3s}
+            #qz .qz-dots i.on{background:#f0a3b8;transform:scale(1.25)}
+            #qz .qz-dots i.ok{background:#4CAF50}
+            #qz .qz-q{font-size:17px;line-height:1.35;margin:0 0 14px;min-height:46px}
+            #qz input[type="text"]{background:#f2f2f2;border:0;border-radius:0;width:100%;box-sizing:border-box;padding:14px 15px;font-size:16px;text-align:center;margin-bottom:12px}
+            #qz .qz-go{width:100%;border:0;padding:14px;background:#4CAF50;color:#fff;font-size:14px;text-transform:uppercase;cursor:pointer}
+            #qz .qz-msg{min-height:20px;margin:10px 0 0;font-size:14px;color:#b3392f}
+            #qz .qz-msg.good{color:#2e7d32}
+            #qz .qz-back{margin-top:8px}
+            #qz.shake input{animation:qz-shake .4s}
+            @keyframes qz-shake{25%{transform:translateX(-7px)}50%{transform:translateX(7px)}75%{transform:translateX(-4px)}}
         </style>
     </head>
 
@@ -266,6 +282,17 @@
 
                         <input type="submit" class="staticrypt-decrypt-button" value="DECRYPT" />
                     </form>
+                    <button type="button" id="qz-open" class="qz-link">Can't crack the password? 🔑</button>
+
+                    <div id="qz" class="hidden">
+                        <p class="qz-step" id="qz-step">Question 1 of 3</p>
+                        <div class="qz-dots"><i class="on"></i><i></i><i></i></div>
+                        <p class="qz-q" id="qz-q"></p>
+                        <input type="text" id="qz-in" autocomplete="off" autocapitalize="off" spellcheck="false" />
+                        <button type="button" id="qz-go" class="qz-go">Check</button>
+                        <p class="qz-msg" id="qz-msg"></p>
+                        <button type="button" id="qz-back" class="qz-link qz-back">← Back to the password</button>
+                    </div>
                 </div>
             </div>
         </div>
@@ -994,6 +1021,79 @@ exports.init = init;
                 // keep the on-screen keyboard away until the present is open
                 document.addEventListener("focusin", function (e) { if (!opened && e.target && e.target.id === "staticrypt-password") e.target.blur(); });
                 window.__giftOpen = open;
+            })();
+        </script>
+        <script>
+            // "can't crack the password?": three questions unlock the password (it is stored encrypted, not in plain text)
+            (function () {
+                var D = {"q": [{"s": "dvgfZDesbW3sPRRX", "h": "64a6e0aeecc9bb778daff9568a97794f8e0b3016fa9871470dddf3a659ad08ad"}, {"s": "Qa3YOQMgc3v8sUt4", "h": "6bdbd9ff90dbec40ae65ace048b21e765d5a063f2248ca9842f11cb7e74dd548"}, {"s": "s8t5CPKm9HPUG6+Y", "h": "f6963dbe746c281a0f988275628ce832018fa4897da0266ea31b0dca2723c335"}], "fs": "DD6Y2TE+htYOjGAB", "c": "SPEIQMBtHlx9fmlSQqaLaDSkP690uJEpLSANaJHGUlGtMEvE"};
+                var QS = [
+                    { q: "What is Renren's favourite movie? (4 digits)", mode: "numeric", max: 4 },
+                    { q: "Toys from which brand does Ranran get the most?", mode: "text" },
+                    { q: "Who does Zelda love the most?", mode: "text" }
+                ];
+                var $ = function (id) { return document.getElementById(id); };
+                var enc = new TextEncoder();
+                function b64(s) { return Uint8Array.from(atob(s), function (c) { return c.charCodeAt(0); }); }
+                function norm(s) { return s.toLowerCase().replace(/[^a-z0-9]/g, ""); }
+                function pbk(text, salt, iter) {
+                    return crypto.subtle.importKey("raw", enc.encode(text), "PBKDF2", false, ["deriveBits"]).then(function (k) {
+                        return crypto.subtle.deriveBits({ name: "PBKDF2", salt: salt, iterations: iter, hash: "SHA-256" }, k, 256);
+                    });
+                }
+                function hex(buf) { return Array.prototype.map.call(new Uint8Array(buf), function (x) { return ("0" + x.toString(16)).slice(-2); }).join(""); }
+                var form = document.querySelector(".staticrypt-form");
+                var parts = [form.querySelector(".staticrypt-instructions"), form.querySelector(".staticrypt-hr"), $("staticrypt-form"), $("qz-open")];
+                var step = 0, got = [], busy = false;
+                function show(on) {
+                    parts.forEach(function (p) { p.classList.toggle("hidden", on); });
+                    $("qz").classList.toggle("hidden", !on);
+                    if (on) { step = 0; got = []; render(); }
+                }
+                function render() {
+                    var q = QS[step], inp = $("qz-in");
+                    $("qz-step").textContent = "Question " + (step + 1) + " of 3";
+                    $("qz-q").textContent = q.q; inp.value = ""; inp.inputMode = q.mode === "numeric" ? "numeric" : "text";
+                    if (q.max) inp.maxLength = q.max; else inp.removeAttribute("maxlength");
+                    $("qz-msg").textContent = ""; $("qz-msg").className = "qz-msg";
+                    Array.prototype.forEach.call(document.querySelectorAll("#qz .qz-dots i"), function (d, i) { d.className = i < step ? "ok" : (i === step ? "on" : ""); });
+                    setTimeout(function () { inp.focus(); }, 50);
+                }
+                function msg(t, good) { $("qz-msg").textContent = t; $("qz-msg").className = "qz-msg" + (good ? " good" : ""); }
+                function wrong() {
+                    var z = $("qz"); z.classList.remove("shake"); void z.offsetWidth; z.classList.add("shake");
+                    var h = ["Hmm, not quite - try again 💭", "Close, but no 🙈", "Not that one - think a little more 💕"];
+                    msg(h[Math.floor(Math.random() * h.length)]);
+                }
+                function check() {
+                    if (busy) return; var a = norm($("qz-in").value); if (!a) return;
+                    busy = true; msg("…");
+                    pbk(a, b64(D.q[step].s), 100000).then(function (h) {
+                        busy = false;
+                        if (hex(h) !== D.q[step].h) return wrong();
+                        got.push(a);
+                        var dots = document.querySelectorAll("#qz .qz-dots i"); dots[step].className = "ok";
+                        if (step < 2) { step++; setTimeout(render, 450); msg("Yes! 🎉", true); return; }
+                        msg("You did it! Opening your gift… 🎁", true); busy = true;
+                        pbk(got.join("|"), b64(D.fs), 200000).then(function (k) {
+                            var raw = b64(D.c);
+                            return crypto.subtle.importKey("raw", k, "AES-GCM", false, ["decrypt"]).then(function (key) {
+                                return crypto.subtle.decrypt({ name: "AES-GCM", iv: raw.slice(0, 12) }, key, raw.slice(12));
+                            });
+                        }).then(function (pt) {
+                            var pw = new TextDecoder().decode(pt);
+                            setTimeout(function () {
+                                show(false); busy = false; $("staticrypt-password").value = pw;
+                                var f = $("staticrypt-form"); if (f.requestSubmit) f.requestSubmit(); else f.querySelector(".staticrypt-decrypt-button").click();
+                            }, 900);
+                        }).catch(function () { busy = false; msg("Something went wrong - please try again."); });
+                    }).catch(function () { busy = false; msg("Your browser can't check this here - sorry!"); });
+                }
+                $("qz-open").addEventListener("click", function () { show(true); });
+                $("qz-back").addEventListener("click", function () { if (!busy) show(false); });
+                $("qz-go").addEventListener("click", check);
+                $("qz-in").addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); check(); } });
+                window.__qz = { norm: norm };
             })();
         </script>
     </body>
