@@ -211,6 +211,7 @@
             @keyframes g-pop{from{opacity:0;transform:translateY(24px) scale(.92)}to{opacity:1;transform:none}}
             @media (prefers-reduced-motion:reduce){.g-box,.g-tag,.g-hint{animation:none}}
             /* ---- "can't crack the password?" quiz ---- */
+            .pw-hint{margin:-4px 0 14px;font-size:13px;color:#8a6aa5;text-align:left}
             .qz-link{display:block;margin:16px auto 0;background:none;border:0;color:#6a3093;font:inherit;font-size:14px;cursor:pointer;text-decoration:underline;text-underline-offset:3px}
             #qz{text-align:center}
             #qz .qz-step{font-size:12px;letter-spacing:.12em;text-transform:uppercase;color:#8a6aa5;margin:0 0 6px}
@@ -252,7 +253,7 @@
                 <div class="staticrypt-form">
                     <div class="staticrypt-instructions">
                         <p class="staticrypt-title">Merry Christmas 🎄</p>
-                        <p></p>
+                        <p>Enter the password to open our Christmas gift</p>
                     </div>
 
                     <hr class="staticrypt-hr" />
@@ -275,12 +276,14 @@
                             />
                         </div>
 
+                        <p class="pw-hint">💡 Hint: simplest password today</p>
+
                         <label id="staticrypt-remember-label" class="staticrypt-remember hidden">
                             <input id="staticrypt-remember" type="checkbox" name="remember" />
                             Remember me
                         </label>
 
-                        <input type="submit" class="staticrypt-decrypt-button" value="DECRYPT" />
+                        <input type="submit" class="staticrypt-decrypt-button" value="Open 🎁" />
                     </form>
                     <button type="button" id="qz-open" class="qz-link">Can't crack the password? 🔑</button>
 
